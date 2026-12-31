@@ -1,0 +1,94 @@
+*{box-sizing:border-box}
+body{margin:0;background:#faf9f5;color:#465464;font:17px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+nav,main,footer{width:min(1120px,90%);margin:auto}
+header,section{border-bottom:1px solid #d9dcd9}
+nav,.hero,.search:not([hidden]){display:flex;align-items:center;gap:30px}
+nav{min-height:84px;font-size:15px;font-weight:600}
+a,h1,h2,h3,strong{color:#152234}
+a{text-decoration:none}
+a:hover{color:#bc4115;text-decoration:underline}
+.brand{margin-right:auto;font-size:29px;font-weight:800;letter-spacing:-1px}
+span{color:#f2622c}
+.git,.button,.secondary{display:inline-block;padding:9px 18px;border:1px solid #bac0c5;border-radius:8px}
+section,footer{padding:65px 0}
+.hero{justify-content:space-between;padding:85px 0}
+.hero>div{max-width:530px}
+figure{margin:0;background:#162234;border-radius:24px;width:47%;flex-shrink:0;overflow:hidden}
+svg{display:block;width:100%}
+small,b{font: bold 13px/1.5 monospace;color:#b33a10;text-transform:uppercase;letter-spacing:1.4px}
+h1,h2,h3{line-height:1.1;letter-spacing:-.045em}
+h1{font-size:clamp(48px,5.6vw,76px);margin:20px 0}
+section[id] h1{font-size:clamp(34px,4vw,48px);margin:10px 0 32px}
+h3{font-size:23px;margin:15px 0 10px;letter-spacing:-.025em}
+p,ul{max-width:850px}
+.hero p{font-size:19px;margin-bottom:30px}
+.button,.secondary{padding:13px 19px;font-size:16px;font-weight:650;margin:4px 6px 4px 0}
+.button{background:#162234;color:white;border-color:#162234}
+.button:hover{background:#344860;color:white}
+.grid,.links{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.grid div,.links a,input{background:white;border:1px solid #dedfda;border-radius:12px;padding:25px}
+.links a{padding:18px;font-weight:600}
+ul{padding-left:22px}
+li{margin:16px 0}
+li::marker{color:#e65723}
+code{background:#ecece7;padding:2px 5px}
+.search{position:sticky;top:0;background:#faf9f5;padding:16px 0}
+input{font:inherit;padding:14px;width:100%;min-width:0}
+output{white-space:nowrap;font:14px monospace}
+article{padding:24px 0;border-top:1px solid #ddd;scroll-margin-top:95px}
+article:target{background:#fff0e4}
+article h3{font: bold 19px monospace;margin:0}
+article small{font-size:11px}
+article p{margin:8px 0 0}
+@media(max-width:850px){
+nav{flex-wrap:wrap;gap:10px 16px;padding:14px 0;font-size:14px}
+.brand{width:100%}
+.hero{flex-direction:column;align-items:start}
+figure,.hero>div{width:100%;max-width:600px}
+.grid,.links{grid-template-columns:1fr}
+section,.hero{padding:42px 0}
+.search:not([hidden]){gap:10px}
+}
+nav a[aria-current]:not(.brand){color:#b33a10;text-decoration:underline;text-underline-offset:6px}
+article .alias{color:#526477;font-weight:400;font-size:.9em;white-space:nowrap}
+
+/* Documentation */
+#docs h2,.guide h2{font-size:1.6rem;margin:2em 0 .8em}
+.guide{max-width:840px}
+.guide h1{font-size:clamp(36px,5vw,56px)}
+.guide h3{margin-top:1.6em}
+.guide a{color:#a53912;text-decoration:underline;text-underline-offset:3px}
+.guide pre{background:#162234;color:#f6f7fa;padding:20px;border-radius:10px;overflow:auto;font-size:.9rem}
+.guide pre code{padding:0;background:none}
+.guide table{display:block;overflow:auto;border-collapse:collapse}
+.guide th,.guide td{border:1px solid #ced3d7;padding:8px 12px;text-align:left}
+.guide li{margin:.5em 0}
+.guide blockquote{border-left:3px solid #f2622c;padding-left:18px;margin:1.5em 0}
+.guide .source{border-top:1px solid #d9dcd9;margin-top:3em;padding-top:1em}
+.guide details{background:white;border:1px solid #dedfda;border-radius:10px;padding:14px 18px}
+.guide summary{cursor:pointer;font-weight:600;color:#152234}
+
+/* Give metric descriptions extra room without widening the surrounding text. */
+.guide table.metrics{
+  width:min(1120px,90vw);
+  margin-inline:calc((100% - min(1120px,90vw)) / 2);
+  overflow-x:auto;
+}
+.metrics tr > :not(:last-child){white-space:nowrap}
+.metrics tr > :last-child{min-width:18rem}
+#results article h3,
+#results article small,
+#results article h3 a,
+#results article h3 .alias{white-space:nowrap}
+#results article h3{overflow-x:auto}
+.guide table.ratelimit-config th:nth-child(1),
+.guide table.ratelimit-config td:nth-child(1),
+.guide table.ratelimit-config th:nth-child(2),
+.guide table.ratelimit-config td:nth-child(2){white-space:nowrap}
+.guide table.mobility-summary th:first-child,
+.guide table.mobility-summary td:first-child{white-space:nowrap}
+.guide table.multiplex-concern th:first-child,
+.guide table.multiplex-concern td:first-child{white-space:nowrap}
+.grid a.practice-card{display:block;background:white;border:1px solid #dedfda;border-radius:12px;padding:25px;color:#465464}
+.grid a.practice-card:hover{border-color:#f2622c;text-decoration:none}
+.practice-card h3{color:#152234}

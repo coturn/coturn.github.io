@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prometheus metrics — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>Prometheus metrics</h1>
+<p>coturn exposes a Prometheus metrics endpoint at <code>:9641/metrics</code> when started with <code>--prometheus</code>. See the <a href="guide-build.html">Build guide</a> for the Prometheus build dependency and build instructions.</p>
+<h2 id="metrics-reference">Metrics reference</h2>
+<p>Coturn records traffic when sessions finish. The <code>turn_traffic_*</code> counters use the <code>realm</code> label and add <code>user</code> when <code>--prometheus-username-labels</code> is enabled. The <code>turn_total_traffic_*</code> counters aggregate across all realms and users. Linux UDP batching counters track the corresponding batching operations.</p>
+<table class="metrics">
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Labels / meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stun_binding_request</code></td>
+<td>counter</td>
+<td>Incoming STUN Binding requests.</td>
+</tr>
+<tr>
+<td><code>stun_binding_response</code></td>
+<td>counter</td>
+<td>Outgoing STUN Binding responses.</td>
+</tr>
+<tr>
+<td><code>stun_binding_error</code></td>
+<td>counter</td>
+<td>STUN Binding errors.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_requests</code></td>
+<td>counter</td>
+<td>UDP requests requiring a 401 Unauthorized response.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_responses</code></td>
+<td>counter</td>
+<td>UDP 401 Unauthorized responses emitted.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_dropped_responses</code></td>
+<td>counter</td>
+<td>UDP 401 responses suppressed by rate limiting.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_would_drop_responses</code></td>
+<td>counter</td>
+<td>UDP 401 responses that observe mode would suppress but still sends.</td>
+</tr>
+<tr>
+<td><code>turn_auth_credential_failures</code></td>
+<td>counter</td>
+<td>Rejected credentials, labeled by <code>cause</code>: <code>expired</code>, <code>integrity_mismatch</code>, or <code>not_found</code>.</td>
+</tr>
+<tr>
+<td><code>turn_ratelimit_hash_collisions</code></td>
+<td>counter</td>
+<td>Sources sharing a live rate-limit bucket.</td>
+</tr>
+<tr>
+<td><code>turn_ratelimit_occupied_buckets</code></td>
+<td>gauge</td>
+<td>Rate-limit buckets tracking a live window.</td>
+</tr>
+<tr>
+<td><code>turn_ratelimit_total_buckets</code></td>
+<td>gauge</td>
+<td>Rate-limit table capacity.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_rcvp</code></td>
+<td>counter</td>
+<td>Packets received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_rcvb</code></td>
+<td>counter</td>
+<td>Bytes received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_sentp</code></td>
+<td>counter</td>
+<td>Packets sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_sentb</code></td>
+<td>counter</td>
+<td>Bytes sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_peer_rcvp</code></td>
+<td>counter</td>
+<td>Peer packets received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_peer_rcvb</code></td>
+<td>counter</td>
+<td>Peer bytes received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_peer_sentp</code></td>
+<td>counter</td>
+<td>Peer packets sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_traffic_peer_sentb</code></td>
+<td>counter</td>
+<td>Peer bytes sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_rcvp</code></td>
+<td>counter</td>
+<td>Total packets received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_rcvb</code></td>
+<td>counter</td>
+<td>Total bytes received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_sentp</code></td>
+<td>counter</td>
+<td>Total packets sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_sentb</code></td>
+<td>counter</td>
+<td>Total bytes sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_peer_rcvp</code></td>
+<td>counter</td>
+<td>Total peer packets received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_peer_rcvb</code></td>
+<td>counter</td>
+<td>Total peer bytes received by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_peer_sentp</code></td>
+<td>counter</td>
+<td>Total peer packets sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_traffic_peer_sentb</code></td>
+<td>counter</td>
+<td>Total peer bytes sent by finished sessions.</td>
+</tr>
+<tr>
+<td><code>turn_total_allocations</code></td>
+<td>gauge</td>
+<td>Live allocations, labeled by <code>type</code>, <code>protocol</code>, and <code>family</code>.</td>
+</tr>
+<tr>
+<td><code>turn_packet_processed</code></td>
+<td>counter</td>
+<td>Incoming packets processed.</td>
+</tr>
+<tr>
+<td><code>turn_udp_to_tcp_write_dropped_packets_total</code></td>
+<td>counter</td>
+<td>Packets dropped at the TCP/TLS client output queue limit.</td>
+</tr>
+<tr>
+<td><code>turn_udp_to_tcp_write_dropped_bytes_total</code></td>
+<td>counter</td>
+<td>Bytes dropped at the TCP/TLS client output queue limit.</td>
+</tr>
+<tr>
+<td><code>turn_packet_dropped</code></td>
+<td>counter</td>
+<td>Incoming packets dropped.</td>
+</tr>
+<tr>
+<td><code>turn_udp_recvmmsg_calls</code></td>
+<td>counter</td>
+<td>Linux: recvmmsg calls that received at least one datagram.</td>
+</tr>
+<tr>
+<td><code>turn_udp_recvmmsg_packets</code></td>
+<td>counter</td>
+<td>Linux: datagrams received via recvmmsg.</td>
+</tr>
+<tr>
+<td><code>turn_udp_sendmmsg_flushes</code></td>
+<td>counter</td>
+<td>Linux: egress batch flushes via sendmmsg or UDP-GSO.</td>
+</tr>
+<tr>
+<td><code>turn_udp_sendmmsg_datagrams</code></td>
+<td>counter</td>
+<td>Linux: datagrams sent via egress batches.</td>
+</tr>
+<tr>
+<td><code>turn_udp_sendmmsg_gso_datagrams</code></td>
+<td>counter</td>
+<td>Linux: datagrams coalesced into one UDP-GSO sendmsg.</td>
+</tr>
+</tbody>
+</table>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/Prometheus.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

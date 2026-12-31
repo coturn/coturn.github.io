@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unauthorized ratelimiting — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>Unauthorized ratelimiting</h1>
+<details><summary>On this page</summary><ul><li><a href="#why">Why</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#prometheus-metrics">Prometheus metrics</a></li><li><a href="#what-it-does">What it does</a></li><li><a href="#how-it-works">How it works</a></li><li><a href="#performance">Performance</a></li><li><a href="#weaknesses-and-limitations">Weaknesses and limitations</a></li><li><a href="#testing">Testing</a></li></ul></details>
+<p>Coturn can limit how many unauthorized UDP replies it sends to each source IP. The limit covers unsigned UDP errors before allocation, including <code>401 Unauthorized</code> challenges and stateless nonce errors. It is <strong>off by default</strong>.</p>
+<h2 id="why">Why</h2>
+<p>TURN/STUN long-term authentication is a challenge/response flow: the first request from a client arrives without valid credentials, and the server answers with <code>401 Unauthorized</code> carrying a <code>REALM</code> and a <code>NONCE</code>. This is normal — the legitimate client then retries with credentials derived from the nonce.</p>
+<p>The problem is on UDP. UDP source addresses are trivially spoofable, and a <code>401</code> response is larger than the request that triggers it (it carries <code>REALM</code>, <code>NONCE</code>, <code>SOFTWARE</code>, and message-integrity material). An attacker can therefore:</p>
+<ul>
+<li><strong>Reflect</strong>: send authentication requests with the <em>victim's</em> IP forged as the source, so the server bounces <code>401</code> responses at the victim, and</li>
+<li><strong>Amplify</strong>: each small spoofed request produces a larger <code>401</code>, multiplying the attacker's outbound bandwidth at the victim.</li>
+</ul>
+<p>A shared limit bounds the number of replies sent to a single address, even when several types of authentication errors occur in the same second.</p>
+<h2 id="configuration">Configuration</h2>
+<table class="ratelimit-config">
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--unauthorized-ratelimit[=&lt;mode&gt;]</code></td>
+<td>off</td>
+<td>Limit unauthorized UDP replies per source IP. <code>&lt;mode&gt;</code> is <code>enforce</code> (the default when the flag has no value; <code>on</code>/<code>yes</code>/<code>true</code> mean the same), <code>observe</code> or <code>off</code>.</td>
+</tr>
+<tr>
+<td><code>--unauthorized-ratelimit-rps=&lt;count&gt;</code></td>
+<td><code>10</code></td>
+<td>Shared threshold for covered replies per source IP per second.</td>
+</tr>
+</tbody>
+</table>
+<p>A non-positive value for the threshold is rejected with a warning and falls back to the default. Clients behind the same NAT share a budget. Use observe mode to measure their combined traffic before enforcing the limit.</p>
+<p>Example configuration in <code>turnserver.conf</code>:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode ini"><code class="sourceCode ini"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">unauthorized-ratelimit</span><span class="ot">=</span><span class="st">observe</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="dt">unauthorized-ratelimit-rps</span><span class="ot">=</span><span class="dv">10</span></span></code></pre></div>
+<h3 id="observe-mode">Observe mode</h3>
+<p><code>--unauthorized-ratelimit=observe</code> runs the same accounting but never suppresses: every reply is still sent. Use it to size <code>--unauthorized-ratelimit-rps</code> from production traffic before enforcing, in particular to find large NATs whose legitimate clients would cross the limit. The first would-be suppression per source per window is logged:</p>
+<pre><code>unauthorized-response rate-limit would suppress from &lt;ip&gt; (error &lt;code&gt;, limit &lt;n&gt;/s), observe mode: responses still sent for this window</code></pre>
+<h2 id="prometheus-metrics">Prometheus metrics</h2>
+<p>With <a href="guide-prometheus.html">Prometheus enabled</a>, coturn exports four counters for UDP <code>401</code> replies and three metrics for the shared rate-limit table. Other error codes consume the same budget when covered by the limiter, but do not increment the four <code>401</code> counters.</p>
+<h3 id="udp-401-responses">UDP 401 responses</h3>
+<table class="metrics">
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>turn_unauthenticated_401_requests</code></td>
+<td>counter</td>
+<td>Requests that required a UDP <code>401</code> response.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_responses</code></td>
+<td>counter</td>
+<td>UDP <code>401</code> responses emitted.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_dropped_responses</code></td>
+<td>counter</td>
+<td>UDP <code>401</code> responses suppressed by this mitigation.</td>
+</tr>
+<tr>
+<td><code>turn_unauthenticated_401_would_drop_responses</code></td>
+<td>counter</td>
+<td>UDP <code>401</code> responses observe mode would have suppressed; they were sent.</td>
+</tr>
+</tbody>
+</table>
+<p>In observe mode, over-limit <code>401</code> replies increment both the responses and would-drop counters. The dropped counter does not increase.</p>
+<h3 id="shared-table-health">Shared table health</h3>
+<table class="metrics">
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>turn_ratelimit_hash_collisions</code></td>
+<td>counter</td>
+<td>Total requests whose source hashed to a bucket already owned by a different live address. A rising rate means distinct sources are sharing budgets — the false-positive surface for the mitigation.</td>
+</tr>
+<tr>
+<td><code>turn_ratelimit_occupied_buckets</code></td>
+<td>gauge</td>
+<td>Buckets currently holding a live (non-expired) window.</td>
+</tr>
+<tr>
+<td><code>turn_ratelimit_total_buckets</code></td>
+<td>gauge</td>
+<td>Table capacity in buckets (the compile-time constant).</td>
+</tr>
+</tbody>
+</table>
+<p><code>turn_ratelimit_occupied_buckets / turn_ratelimit_total_buckets</code> is the table utilization; as it approaches 1, the birthday-paradox collision probability climbs, so a sustained high ratio (or a climbing <code>turn_ratelimit_hash_collisions</code> rate) is the signal to enlarge <code>RATELIMIT_BUCKETS</code>. These two are refreshed lazily when Prometheus scrapes <code>/metrics</code>: the collision counter is a single atomic incremented only on the collision branch, and occupancy is a one-pass scan of the table performed at scrape time, so neither adds cost to the request path.</p>
+<h2 id="what-it-does">What it does</h2>
+<p>The limiter applies to UDP replies sent to unverified sources. It covers <code>401 Unauthorized</code> challenges and, with <a href="guide-stateless-nonce.html">stateless nonces</a>, the listener’s <code>400</code>, <code>437</code>, <code>438</code> and <code>441</code> replies to invalid credentials or nonces. The session path shares this budget for unsigned UDP errors such as <code>400</code>, <code>420</code>, and <code>438</code> before allocation. Successful and authenticated responses do not consume the budget.</p>
+<ol type="1">
+<li>Coturn looks up the source IP without its port and counts the reply in the current one-second window.</li>
+<li>Up to the configured threshold, coturn sends the reply normally.</li>
+<li>Above the threshold, enforce mode suppresses the reply for the remainder of the window. Observe mode still sends it.</li>
+<li>Coturn logs the first over-limit decision per bucket per window.</li>
+</ol>
+<p>Embedders can track individual response codes and decisions through <code>set_unauthenticated_reply_metric_cb()</code>.</p>
+<h3 id="enforcement-logs">Enforcement logs</h3>
+<p>For a <code>401</code> challenge, the first suppression produces this message:</p>
+<pre><code>401 rate-limit exceeded from &lt;ip&gt;, suppressing responses for this window</code></pre>
+<p>For other covered replies the message starts with <code>unauthorized-response rate-limit exceeded</code> and includes the error code.</p>
+<p>If a different address first collides with an active bucket in a window, the server also logs one diagnostic line for that bucket and window:</p>
+<pre><code>401 rate-limit bucket collision from &lt;ip&gt;, sharing active bucket budget for this window</code></pre>
+<h2 id="how-it-works">How it works</h2>
+<h3 id="components">Components</h3>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/src/ns_turn_atomic.h">src/ns_turn_atomic.h</a></td>
+<td>Portable 32-bit atomics (load/store/fetch_add/CAS) over C11 <code>&lt;stdatomic.h&gt;</code> and, on MSVC, the <code>Interlocked*</code> intrinsics.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/src/server/ns_turn_ratelimit.h">src/server/ns_turn_ratelimit.h</a> / <a href="https://github.com/coturn/coturn/blob/master/src/server/ns_turn_ratelimit.c">.c</a></td>
+<td>The lock-free rate-limit table and its two entry points.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/src/server/ns_turn_server.c">src/server/ns_turn_server.c</a></td>
+<td>The consume call site inside <code>handle_turn_command</code>.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/src/apps/relay/mainrelay.c">src/apps/relay/mainrelay.c</a></td>
+<td>CLI flags, defaults, and one-time <code>ratelimit_init()</code>.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/src/apps/relay/prom_server.c">src/apps/relay/prom_server.c</a></td>
+<td>Prometheus counters for UDP <code>401</code> decisions.</td>
+</tr>
+<tr>
+<td><a href="https://github.com/coturn/coturn/blob/master/examples/run_tests_ratelimit_401.sh">examples/run_tests_ratelimit_401.sh</a></td>
+<td>End-to-end positive/negative system test.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-table">The table</h3>
+<div class="sourceCode" id="cb5"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#define RATELIMIT_BUCKETS </span><span class="dv">4096</span><span class="bu">u</span><span class="pp">    </span><span class="co">// power of two</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typedef</span> <span class="kw">struct</span> <span class="op">{</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  turn_atomic_u32 tag<span class="op">;</span>             <span class="co">// hash of source IP (port stripped); 0 = empty</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  turn_atomic_u32 window_start<span class="op">;</span>    <span class="co">// turn_time() when the current window opened</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  turn_atomic_u32 count<span class="op">;</span>           <span class="co">// requests counted in this window</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>  turn_atomic_u32 logged<span class="op">;</span>          <span class="co">// 1 once a drop has been logged this window</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  turn_atomic_u32 collision_logged<span class="op">;</span><span class="co">// 1 once a collision has been logged this window</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> ratelimit_bucket<span class="op">;</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="dt">static</span> ratelimit_bucket ratelimit_table<span class="op">[</span>RATELIMIT_BUCKETS<span class="op">];</span></span></code></pre></div>
+<p>A single statically-allocated, zero-initialized table of 4096 buckets, 20 bytes each (~80 KiB resident). No <code>malloc</code>/<code>free</code> on the hot path, no growth, no eviction list.</p>
+<p>It is a <strong>direct-mapped</strong> structure: <code>bucket = hash(addr) &amp; (RATELIMIT_BUCKETS-1)</code>. There is exactly one active budget per bucket. An address that collides with an unexpired bucket shares that existing budget; it cannot replace the bucket owner and get a fresh response allowance.</p>
+<ul>
+<li>IPv4 keys are hashed with a splitmix-style 32-bit finalizer over <code>sin_addr.s_addr</code>.</li>
+<li>IPv6 keys are hashed with FNV-1a over the 16 address bytes.</li>
+<li>The hash is forced non-zero so <code>0</code> can mean "empty bucket".</li>
+<li>The <strong>port is deliberately excluded</strong> from the key, so an attacker cannot evade the limit by rotating the source port.</li>
+</ul>
+<h3 id="the-consume-algorithm-ns_turn_ratelimitc">The consume algorithm (<a href="https://github.com/coturn/coturn/blob/master/src/server/ns_turn_ratelimit.c">ns_turn_ratelimit.c</a>)</h3>
+<p><code>ratelimit_consume_address(addr, max_per_sec, &amp;first_drop, &amp;first_collision)</code> returns <code>true</code> when the current request is <em>over</em> the limit (caller should suppress). The window is a fixed 1 second, so <code>max_per_sec</code> is the allowed number of responses per source per second:</p>
+<ol type="1">
+<li>Hash the address, index the bucket, read <code>now = (uint32_t)turn_time()</code>.</li>
+<li>Read the bucket's <code>tag</code> and <code>window_start</code>.</li>
+<li><strong>Reset path</strong> — if the bucket is empty or the 1-second window has expired (<code>now - window_start &gt;= 1</code>): atomically store a fresh <code>window_start</code>, clear the log latches, set <code>count = 1</code>, and finally store the new <code>tag</code>. Returns <code>false</code> (this request is the first in a fresh window).</li>
+<li><strong>Collision path</strong> — if an unexpired bucket has another tag, retain the bucket owner and count the new request against the same budget. The first such event sets <code>first_collision</code> for one bounded diagnostic log line.</li>
+<li><strong>Count path</strong> — <code>fetch_add(count, 1)</code> returns the pre-increment value <code>prev</code>. If <code>prev &lt; max</code>, allow (<code>false</code>). Otherwise this is the <code>(max+1)</code>-th request: it's over the limit, return <code>true</code>.</li>
+<li><strong>First-drop logging</strong> — on an over-limit request, <code>CAS(logged, 0 -&gt; 1)</code>. The single winner of that CAS gets <code>*first_drop = true</code>; everyone else in the window is silent.</li>
+</ol>
+<h3 id="lock-free-design-and-its-tradeoffs">Lock-free design and its tradeoffs</h3>
+<p>There is no mutex. All bucket fields are sequentially-consistent atomics, and the design accepts small, bounded races by construction rather than locking them out:</p>
+<ul>
+<li>Two threads resetting the same bucket concurrently: the second store wins; both observe <code>count == 1</code> by the time the <code>tag</code> store lands. Worst case the effective count is off by a request or two at a window boundary.</li>
+<li>The window-expiry check and the increment are not one transaction, so a request landing exactly at the boundary may be counted in the old or the new window. Bounded and harmless for a rate-limit.</li>
+</ul>
+<p>This is acceptable because the goal is <em>coarse abuse mitigation</em>, not exact accounting. Most importantly, active collisions share a budget instead of granting additional reflected responses.</p>
+<h3 id="why-a-dedicated-atomics-header">Why a dedicated atomics header</h3>
+<p>The earlier shim typed the on/off flag as <code>bool</code> instead of <code>bool *</code> in <code>init_turn_server()</code>, which truncated the parameter pointer and left the feature effectively always-on. The fix makes both tunables pointers into <code>turn_params</code> (so every relay thread sees live CLI values without per-thread copies) and centralizes the atomic primitives in <a href="https://github.com/coturn/coturn/blob/master/src/ns_turn_atomic.h">src/ns_turn_atomic.h</a>. That header gates on <code>_MSC_VER</code> (not the project <code>WINDOWS</code> macro) because only MSVC lacks usable C11 atomics — MinGW is a GCC toolchain and takes the <code>&lt;stdatomic.h&gt;</code> path. The <code>Interlocked*</code> intrinsics and the non-explicit C11 atomics are both sequentially consistent, so callers never reason about per-platform ordering.</p>
+<h2 id="performance">Performance</h2>
+<p>The feature is built to be effectively free on the data path:</p>
+<ul>
+<li><strong>Per-request cost</strong>: one hash (a few multiplies/xors over 4 or 16 bytes), one array index, and a handful of atomic operations on a single bucket. No allocation, no syscall, no lock, no list traversal — O(1) with a tiny constant. It runs only for covered unauthorized replies, so it adds nothing to authenticated relay traffic (the throughput the load tests in <a href="https://github.com/coturn/coturn/blob/master/CLAUDE.md">CLAUDE.md</a> measure).</li>
+<li><strong>Memory</strong>: a single static <code>ratelimit_table</code> of <code>4096 * 20 B ≈ 80 KiB</code> (five 32-bit atomic fields per bucket), fixed for the life of the process and shared across all relay threads.</li>
+<li><strong>Cache/contention</strong>: one bucket is one cache line's worth of atomics. Distinct attacker addresses hit distinct buckets, so there is no central contention point; a single hot source serializes only on its own bucket.</li>
+<li><strong>Log amplification</strong>: drop and collision diagnostics each have a once-per-(bucket, window) CAS latch.</li>
+</ul>
+<p>No microbenchmark numbers are committed for this path; the cost is dominated by the existing <code>401</code> message construction it guards, not by the table operation. The DigitalOcean load-test harness in <a href="https://github.com/coturn/coturn/blob/master/CLAUDE.md">CLAUDE.md</a> measures relay throughput, which this feature does not touch.</p>
+<h2 id="weaknesses-and-limitations">Weaknesses and limitations</h2>
+<ul>
+<li><strong>UDP only by design.</strong> TCP/TLS/DTLS <code>401</code>s are never rate-limited. That is correct for the reflection threat (those transports can't be spoofed), but it means this is not a general brute-force-auth throttle.</li>
+<li><strong>Hash collisions share a bucket.</strong> Two unrelated addresses mapping to the same of 4096 buckets consume one shared budget while its window is live. This prevents a collision from increasing reflected output, but a flood can cause incidental suppression of a colliding legitimate source's <code>401</code>s.</li>
+<li><strong>Fixed table size.</strong> 4096 buckets is a compile-time constant (<code>RATELIMIT_BUCKETS</code>); there is no runtime sizing. A very large, highly-distributed spoof set will cycle buckets faster, but the table never grows.</li>
+<li><strong>Per-process, in-memory, non-persistent.</strong> State is per <code>turnserver</code> process and resets on restart. There is no coordination across a cluster of servers behind a load balancer; each instance rate-limits independently.</li>
+<li><strong>Coarse accounting.</strong> The lock-free design tolerates off-by-a-few counts at window boundaries and under concurrent resets. It is an abuse limiter, not an exact quota.</li>
+<li><strong>Granularity is whole-IP.</strong> Because the port is stripped, all clients behind a single NAT/CGNAT public IP share one bucket. With many legitimate clients behind one address plus a tuned-down <code>--unauthorized-ratelimit-rps</code>, legitimate challenges could be suppressed. Keep the threshold comfortably above aggregate legitimate challenge rates for shared egress IPs.</li>
+<li><strong>Time source resolution.</strong> The window and timestamps use <code>turn_time()</code> at 1-second granularity stored in 32 bits; this matches the per-second limit but is not suitable for sub-second limiting.</li>
+</ul>
+<h2 id="testing">Testing</h2>
+<p><a href="https://github.com/coturn/coturn/blob/master/examples/run_tests_ratelimit_401.sh">examples/run_tests_ratelimit_401.sh</a> runs two end-to-end cases against a real <code>turnserver</code> with bad credentials:</p>
+<ul>
+<li><strong>Positive</strong> (<code>--unauthorized-ratelimit-rps=1</code>): a single <code>turnutils_uclient</code> session retries the <code>401</code> challenge enough times to cross the threshold, so exactly one <code>401 rate-limit exceeded</code> line must appear.</li>
+<li><strong>Negative</strong> (<code>--unauthorized-ratelimit-rps=100000</code>): the same traffic stays far below the threshold, so the line must <em>not</em> appear.</li>
+<li>The same two thresholds against a <code>--stateless-nonce-secret</code> server, driven by a 50-packet forged-MESSAGE-INTEGRITY flood (<a href="https://github.com/coturn/coturn/blob/master/examples/scripts/stateless_nonce_forged_mi.py">examples/scripts/stateless_nonce_forged_mi.py</a> in <code>flood</code> mode): the <code>438</code>s must be capped and logged at rps=1, and all 50 must be answered with no log line at rps=100000.</li>
+</ul>
+<p>It is split out of <code>run_tests.sh</code> so the rate-limit server fixture can't mask or be masked by the protocol suite's flags. It is <strong>skipped on macOS</strong> (loopback UDP relay is intermittently lossy there, making the log-line accounting flaky); Linux CI is the canonical target.</p>
+<p><a href="https://github.com/coturn/coturn/blob/master/tests/test_ratelimit.c">tests/test_ratelimit.c</a> finds a colliding source address and verifies that a live collision remains suppressed and emits its collision signal only once. <a href="https://github.com/coturn/coturn/blob/master/examples/run_tests_prom.sh">examples/run_tests_prom.sh</a> drives a low-limit unauthorized flow and verifies all three Prometheus counters are non-zero in Linux CI.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/401-ratelimit.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

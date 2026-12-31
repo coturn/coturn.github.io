@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MySQL and MariaDB — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>MySQL and MariaDB</h1>
+<p>The MySQL setup is similar to PostgreSQL (the same idea), and is well documented on their site <a href="http://www.mysql.org">http://www.mysql.org</a>. The TURN Server database schema is the same as for PostgreSQL and you can find it in turndb/schema.sql file, or in the system's PREFIX/share/turnserver/schema.sql file after the turnserver installation.</p>
+<p>The general setup is similar to PostgreSQL setup procedure:</p>
+<ol type="1">
+<li><p>Check that the mysql server access is OK. Immediately after the MySQL server installation, it must be accessible, at the very minimum, at the localhost with the root account.</p></li>
+<li><p>Login into mysql console from root account:</p></li>
+</ol>
+<p>$ sudo bash <code># mysql mysql</code></p>
+<p>(or mysql -p mysql if mysql account password set)</p>
+<ol start="3" type="1">
+<li>Add 'turn' user with 'turn' password (for example):</li>
+</ol>
+<blockquote>
+<p>create user 'turn'@'localhost' identified by 'turn';</p>
+</blockquote>
+<ol start="4" type="1">
+<li>Create database 'coturn' (for example) and grant privileges to user 'turn':</li>
+</ol>
+<blockquote>
+<p>create database coturn character set latin1; grant all on coturn.* to 'turn'@'localhost'; flush privileges; Ctrl-D</p>
+</blockquote>
+<ol start="5" type="1">
+<li>Create database schema:</li>
+</ol>
+<p>$ mysql -p -u turn coturn &lt; turndb/schema.sql Enter password: turn $</p>
+<p>Fill in test database data, if this is a test database (not a production database):</p>
+<p>$ mysql -p -u turn coturn &lt; turndb/testsqldbsetup.sql</p>
+<ol start="6" type="1">
+<li>Fill in users, for example:</li>
+</ol>
+<p>Shared secret for the TURN REST API (realm north.gov):</p>
+<p>$ bin/turnadmin -s logen -r north.gov -M "host=localhost dbname=coturn user=turn password=turn"</p>
+<p>Long-term credentials mechanism:</p>
+<p>$ bin/turnadmin -a -M "host=localhost dbname=coturn user=turn password=turn" -u gorst -r north.gov -p hero $ bin/turnadmin -a -M "host=localhost dbname=coturn user=turn password=turn" -u ninefingers -r north.gov -p youhavetoberealistic</p>
+<p>Admin users:</p>
+<p>$ bin/turnadmin -A -M "host=localhost dbname=coturn user=turn password=turn" -u gorst -p hero $ bin/turnadmin -A -M "host=localhost dbname=coturn user=turn password=turn" -u ninefingers -p youhavetoberealistic -r north.gov</p>
+<ol start="7" type="1">
+<li>Now we can use mysql in the turnserver.</li>
+</ol>
+<p>If the TURN server was compiled with MySQL support, then we can use the TURN server database parameter --mysql-userdb. The value of this parameter is a connection string for the MySQL database. As "native" MySQL does not have such a feature as "connection string", the TURN server parses the connection string and converts it into MySQL database connection parameter. The format of the MySQL connection string is:</p>
+<p>"host=<host> dbname=<database-name> user=<database-user> password=<database-user-password> port=<port> connect_timeout=<seconds> read_timeout=<seconds>"</p>
+<p>(all parameters are optional)</p>
+<p>So, an example of the MySQL database parameter in the TURN server command line would be:</p>
+<p>--mysql-userdb="host=localhost dbname=coturn user=turn password=turn connect_timeout=30 read_timeout=30"</p>
+<p>Or in the turnserver.conf file:</p>
+<p>mysql-userdb="host=localhost dbname=coturn user=turn password=turn connect_timeout=30 read_timeout=30"</p>
+<p>If you have to use a secure MySQL connection (SSL) then you have to use also the optional connection string parameters for the secure communications: ca, capath, cert, key, cipher (see <a href="http://dev.mysql.com/doc/refman/5.1/en/ssl-options.html">http://dev.mysql.com/doc/refman/5.1/en/ssl-options.html</a> for the command options description).</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/MySQL.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

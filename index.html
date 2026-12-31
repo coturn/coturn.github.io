@@ -1,17 +1,36 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-<html lang="en-US">
-    <head>
-        <meta charset="UTF-8">
-        <meta http-equiv="refresh" content="1;https://github.com/coturn/coturn/">
-        <script type="text/javascript">
-            window.location.href = "https://github.com/coturn/coturn"
-        </script>
-        <title>TURN Server Coturn</title>
-    </head>
-    <body>
-        <!-- Note: don't tell people to `click` the link, just tell them that it is a link. -->
-        If you are not redirected automatically, follow the <a href='https://github.com/coturn/coturn/'>link to coturn project page</a>
-    </body>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>coturn — Open source TURN and STUN server</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" aria-current="page" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div><small>Open source · TURN + STUN</small>
+<h1>Connect across<br>networks<span>.</span></h1>
+<p>coturn helps WebRTC clients discover their public address with STUN and relays traffic with TURN when a direct connection fails.</p>
+<a class="button" href="docs.html">Get started →</a> <a class="secondary" href="configuration.html">Browse options ↓</a></div>
+<figure>
+<svg viewBox="0 0 500 320" role="img" aria-label="Two clients use coturn to relay traffic when their direct path is blocked">
+<defs>
+<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#475567"/></pattern>
+<g id="client" stroke="white" stroke-width="2"><rect x="-32" y="-32" width="64" height="64" rx="14" fill="#24354a" stroke="#667386"/><rect x="-15" y="-12" width="30" height="21" rx="3" fill="none"/><path d="M-19 14H19"/></g>
+</defs>
+<rect width="500" height="320" fill="url(#dots)"/>
+<path d="M80 216H420" stroke="#a5adbb" stroke-dasharray="6 6"/>
+<g fill="none" stroke="#ff7847" stroke-width="3"><path d="M80 216V143Q80 86 137 86H363Q420 86 420 143V216"/><path d="M143 78l9 8-9 8M348 78l9 8-9 8"/><circle cx="250" cy="86" r="55" opacity=".25"/></g>
+<circle cx="250" cy="86" r="43" fill="#ff7847"/>
+<path d="M228 77h43l-10-10m10 28h-43l10 10" fill="none" stroke="#162234" stroke-width="5"/>
+<use href="#client" x="80" y="216"/><use href="#client" x="420" y="216"/>
+<circle cx="250" cy="216" r="16" fill="#162234" stroke="#a5adbb"/>
+<path d="M244 210l12 12m0-12l-12 12" stroke="#a5adbb" stroke-width="2"/>
+<g text-anchor="middle" fill="white" font-size="15" font-family="monospace"><text x="250" y="161">coturn relay</text><text x="80" y="278">Client A</text><text x="420" y="278">Client B</text><text x="250" y="256" fill="#bdc6d1">Direct path blocked</text></g>
+</svg></figure></section>
+</main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
 </html>
-

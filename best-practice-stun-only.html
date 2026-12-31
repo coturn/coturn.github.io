@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STUN only — Best practices — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a aria-current="page" href="best-practices.html">Best practices</a><a href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide"><section><a href="best-practices.html">← Best practices</a><small>Best practice 01</small><h1>STUN only</h1>
+<p>Use coturn in STUN-only mode when clients need to discover the public IP address and port assigned by their NAT, and your application does not need TURN relaying.</p>
+<h2>Configure STUN-only mode</h2>
+<p>Enable <code>stun-only</code> in the server configuration or pass it on the command line. This disables TURN allocation and relay service.</p>
+<pre><code>stun-only
+listening-port=3478
+listening-ip=YOUR_SERVER_IP</code></pre>
+<p>Allow the configured STUN listener through the firewall. Clients need network access to the listener over their chosen transport.</p>
+<h2>When you need TURN later</h2>
+<p>STUN discovery cannot establish a direct path through every NAT or firewall. If clients also need a relayed fallback, deploy a TURN service with authentication, relay ports, and suitable access controls.</p>
+<p><a href="configuration.html#opt--stun-only">See the stun-only configuration option →</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>
