@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TURN mobility — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>TURN mobility</h1>
+<details><summary>On this page</summary><ul><li><a href="#background">Background</a></li><li><a href="#protocol-summary-rfc-8016">Protocol summary (RFC 8016)</a></li><li><a href="#gap-analysis-pre-change-coturn">Gap analysis (pre-change coturn)</a></li><li><a href="#change-1--graceful-dual-5-tuple-handoff">Change 1 — Graceful dual-5-tuple handoff</a></li><li><a href="#change-2--error-code-conformance">Change 2 — Error-code conformance</a></li><li><a href="#ticket-hardening-design-note">Ticket hardening (design note)</a></li><li><a href="#testing">Testing</a></li></ul></details>
+<p>This document describes coturn's implementation of TURN mobility (<a href="https://datatracker.ietf.org/doc/html/rfc8016">RFC 8016</a>, "Mobility with Traversal Using Relays around NAT (TURN)"), the gaps between the historical coturn behavior and the RFC, and the changes made to close them.</p>
+<p>Mobility is enabled with <code>--mobility</code> (config <code>mobility</code>) and is off by default.</p>
+<h2 id="background">Background</h2>
+<p>RFC 8016 lets a TURN client keep an allocation alive when its client-side transport address (IP and/or port — the "5-tuple") changes, e.g. when a mobile device roams between networks. Without mobility the client would have to re-<code>ALLOCATE</code> and re-install every permission and channel. With mobility the server issues an opaque <code>MOBILITY-TICKET</code>; after a network change the client presents the ticket in a <code>REFRESH</code> from its new address and the server moves the existing allocation to the new client path.</p>
+<h2 id="protocol-summary-rfc-8016">Protocol summary (RFC 8016)</h2>
+<table class="mobility-summary">
+<thead>
+<tr>
+<th>Phase</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Allocate</td>
+<td>Client sends a <strong>zero-length</strong> <code>MOBILITY-TICKET</code> to request mobility. Server marks the allocation mobile and returns a ticket in the success response.</td>
+</tr>
+<tr>
+<td>Refresh (no move)</td>
+<td>Client MUST NOT include <code>MOBILITY-TICKET</code>.</td>
+</tr>
+<tr>
+<td>Refresh (after move)</td>
+<td>Client sends the ticket from its new 5-tuple. Server looks the allocation up <strong>by ticket</strong>, not by packet 5-tuple.</td>
+</tr>
+<tr>
+<td>Authorization</td>
+<td>Server MUST run MESSAGE-INTEGRITY to confirm the resume comes from <strong>the same user that created the allocation</strong>; otherwise reject with <strong>441</strong>.</td>
+</tr>
+<tr>
+<td>Handoff</td>
+<td>Server updates state with the new address but <strong>does not discard the old 5-tuple</strong>. It <strong>MUST keep receiving on</strong> and <strong>transmitting to</strong> the old 5-tuple until it sees a <code>Send</code>/<code>ChannelData</code> from the client on the <strong>new</strong> 5-tuple (or a close), then discards the old 5-tuple/ticket and moves relay egress to the new path.</td>
+</tr>
+<tr>
+<td>Ticket rotation</td>
+<td>The ticket returned in the Refresh success response MUST differ from the old one.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="gap-analysis-pre-change-coturn">Gap analysis (pre-change coturn)</h2>
+<table>
+<thead>
+<tr>
+<th>RFC item</th>
+<th>Historical coturn</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Zero-length ticket requests mobility; non-zero → 400</td>
+<td>Implemented</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>405 when mobility disabled</td>
+<td>Implemented</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Look up allocation by ticket</td>
+<td><code>get_session_from_mobile_map()</code></td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Resume authorized as the <strong>original owner</strong> (441 on mismatch)</td>
+<td>Adopted original creds only when the resuming session was unauthenticated; an already-authenticated session was validated against its own identity</td>
+<td>❌ fixed separately (owner-binding fix)</td>
+</tr>
+<tr>
+<td>Ticket differs on rotation</td>
+<td>id is zeroed then regenerated on resume</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Graceful dual-5-tuple handoff</strong></td>
+<td><strong>Immediate hard switch at Refresh time; old socket closed at once</strong></td>
+<td>❌ <strong>this change</strong></td>
+</tr>
+<tr>
+<td>Unknown ticket → <strong>437</strong></td>
+<td>Returned <strong>404</strong></td>
+<td>❌ <strong>this change</strong></td>
+</tr>
+<tr>
+<td>Ticket "strong entropy / authenticated + encrypted"</td>
+<td>56-bit random handle (8-bit server-id prefix), cleartext on non-TLS</td>
+<td>⚠️ see "Ticket hardening"</td>
+</tr>
+</tbody>
+</table>
+<h2 id="change-1--graceful-dual-5-tuple-handoff">Change 1 — Graceful dual-5-tuple handoff</h2>
+<h3 id="design">Design</h3>
+<p>coturn's session model gives each <code>ts_ur_super_session</code> a single <code>client_socket</code>. Rather than merge the resuming socket into the original allocation immediately (the old behavior), the resume now enters a bounded <strong>transition</strong> in which both client paths exist:</p>
+<ul>
+<li>The <strong>original</strong> session (<code>orig_ss</code>) keeps its allocation and its old <code>client_socket</code>. Peer→client relayed traffic keeps flowing to the <strong>old</strong> 5-tuple, satisfying "MUST continue transmitting on the old 5-tuple."</li>
+<li>The <strong>resuming</strong> session (<code>ss</code>, on the new 5-tuple) is kept alive and linked to <code>orig_ss</code> as a <em>pending mobile resume</em> instead of being torn down. The old path keeps being received and processed on <code>orig_ss</code> (which still owns the allocation), satisfying "MUST continue receiving on the old 5-tuple"; the new path's first packet is what promotes the allocation onto it (see below).</li>
+<li>The Refresh success response (carrying the <strong>new</strong>, rotated ticket) is sent on the new socket.</li>
+</ul>
+<p>The transition ends in one of two ways:</p>
+<ol type="1">
+<li><p><strong>Promote (the client shows up on the new path).</strong> The client's <strong>first packet</strong> on the new 5-tuple completes the handoff: the new socket is moved onto the allocation session (<code>attach_socket_to_session</code>), which closes the old client socket and thereby discards the old 5-tuple; the packet is then processed against the allocation. Peer→client egress reverts to the new socket from this point.</p>
+<p>RFC 8016 names the trigger as the client's first <code>Send</code>/<code>ChannelData</code> on the new path. coturn promotes on the first packet of <strong>any</strong> type, because control requests a roaming client issues from the new address (<code>CreatePermission</code>, <code>ChannelBind</code>, a subsequent <code>Refresh</code>) must be served by the allocation, not by the allocation-less pending session. The make-before-break guarantee that matters — that relayed peer→client data keeps flowing to the old path across the handoff gap — is preserved: egress stays on the old socket for the whole interval between the Refresh response and that first new-path packet.</p></li>
+<li><p><strong>Abort (the client never shows up).</strong> If the transition stays open past a bounded deadline (<code>MOBILITY_TRANSITION_TIMEOUT</code>, 30 s) with no packet on the new path, the per-session sweep abandons it: the allocation stays on the original/old path and the pending session is reaped. This is the conservative choice (keep the last known-good path); a client that really moved will have sent on the new path — and thus promoted — long before the deadline, and can always re-<code>Refresh</code> to reopen a transition.</p></li>
+</ol>
+<p>Promotion reuses the original socket-transfer logic, factored into <code>mobile_complete_transition()</code>.</p>
+<h3 id="state-added-to-ts_ur_super_session">State (added to <code>ts_ur_super_session</code>)</h3>
+<ul>
+<li><code>mobile_resume_target</code> — on the pending session: id of the allocation session,</li>
+<li><code>mobile_pending_resume</code> — on the allocation session: id of the pending session,</li>
+<li><code>mobile_transition_deadline</code> — on the allocation session: abort-by time.</li>
+</ul>
+<p>Session <strong>ids</strong> (not pointers) are stored so a session freed mid-transition never leaves a dangling reference; <code>shutdown_client_connection()</code> also unlinks a transition partner when either side is torn down.</p>
+<h3 id="helpers-ns_turn_serverc-near-handle_turn_refresh">Helpers (<code>ns_turn_server.c</code>, near <code>handle_turn_refresh</code>)</h3>
+<ul>
+<li><code>mobile_begin_transition()</code> — links the two sessions, sets the deadline, removes the pending session's stray mobile-map entry, and disarms its un-allocated watchdog so it is not reaped while it legitimately holds no allocation.</li>
+<li><code>mobile_complete_transition()</code> — promotes (moves the socket, closes the old one, tears down the pending session) and returns the allocation session.</li>
+<li><code>mobile_abort_transition()</code> — clears the link and reaps the pending session, keeping the allocation on the old path.</li>
+</ul>
+<h3 id="interception-points">Interception points</h3>
+<ul>
+<li><code>read_client_connection()</code> — before normal processing, if the receiving session is a pending resume, promote and continue as the allocation session.</li>
+<li><code>sweep_session_cb()</code> (the 1 s per-session tick) — abort transitions past the deadline. It only sets <code>to_be_closed</code> / clears links, so it is safe during map iteration.</li>
+</ul>
+<h3 id="note-on-quota">Note on quota</h3>
+<p>Only the allocation session holds a quota unit. The resuming session is never charged, so a legitimate resume cannot be rejected for double-counting under <code>--user-quota</code> / <code>--total-quota</code>, and the allocation keeps the identity it was charged under even if the resumed session presents a rotated OAuth key id. The new key must be valid for the allocation's original realm. A key scoped to another realm returns 441 (Wrong Credentials). To use that realm, the client must create a separate allocation.</p>
+<h2 id="change-2--error-code-conformance">Change 2 — Error-code conformance</h2>
+<ul>
+<li>Unknown/stale ticket on resume now returns <strong>437 (Allocation Mismatch)</strong>, as required by RFC 8016, instead of the previous non-standard 404.</li>
+<li>Wrong-user resume returns <strong>441 (Wrong Credentials)</strong> — this follows from the owner-binding fix: the resuming request's <code>USERNAME</code> is compared against the adopted original owner and mismatches yield 441.</li>
+</ul>
+<h2 id="ticket-hardening-design-note">Ticket hardening (design note)</h2>
+<p>The RFC requires the ticket to have "strong entropy" and to be "authenticated and encrypted." coturn's ticket is an <strong>opaque, stateless-to-the-client random handle</strong> into a server-side map — it carries no server state, so "modification" is a non-issue (a tampered value simply misses the map) and the residual risk is eavesdropping, which is addressed by (a) running mobility over <code>turns:</code> and (b) the owner-binding credential re-check. The remaining letter-of-the-RFC gap is entropy: the id is 64 bits with an 8-bit server-routing prefix, i.e. 56 random bits.</p>
+<p>Raising this to a 128-bit ticket is specified but <strong>not</strong> bundled here because the mobile id is also passed <strong>between coturn processes</strong> as a 64-bit value on the cross-server resume path (<code>send_socket_to_relay</code> / <code>RMT_MOBILE_SOCKET</code>); widening it changes that inter-process wire format and, for true "encryption," would require a cluster-shared key that coturn does not currently manage. It is tracked as a separate hardening item to avoid coupling a wire-format/key-mgmt change to the protocol-behavior work here.</p>
+<h2 id="testing">Testing</h2>
+<p><code>examples/run_tests_mobile.sh</code> starts the server with <code>--mobility</code> and drives <code>turnutils_uclient -M</code> (UDP/TCP, legacy and threaded worker pools). The <code>-M</code> flow allocates, obtains a ticket, reopens on a fresh 5-tuple, and resumes with a <code>REFRESH</code> — so every run exercises the new path end-to-end: <code>handle_turn_refresh</code> opens a transition (<code>mobile_begin_transition</code>) and the client's next packet on the new socket drives <code>mobile_complete_transition</code>.</p>
+<p>The script then asserts, from the server log, that the handoff actually executed — it greps for the <code>mobility handoff completed</code> marker emitted by <code>mobile_complete_transition()</code>. This distinguishes "the transition machinery ran and promoted the allocation" from merely "a resume response was returned," so a regression that skipped or broke the handoff fails the test rather than silently falling back.</p>
+<p>The transition helpers are tightly coupled to the live IO engine, sockets, and session maps, so they are validated at this integration level rather than as isolated unit tests. The suite is wired into the Linux CI workflows alongside the other <code>run_tests_*</code> scripts.</p>
+<p>An end-to-end assertion of the <em>make-before-break</em> property specifically (that peer→client data keeps arriving on the old 5-tuple during the transition window) would require a custom client that holds both 5-tuples open simultaneously; <code>turnutils_uclient</code> closes/reopens instead, so that aspect is covered by design review rather than an automated assertion. This is called out here so the gap is explicit.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/mobility-rfc8016.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

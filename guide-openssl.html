@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenSSL — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>OpenSSL</h1>
+<p>coturn requires <strong>OpenSSL 3.0 or newer</strong>. This is the supported target. Older OpenSSL releases (1.x, 1.1.x, 0.9.x) and other libraries are <strong>not supported</strong> and are <strong>not tested or validated against</strong> - do not build or validate coturn with them. (Some individual features need a newer 3.x: for example RFC 7250 raw public keys require OpenSSL 3.2.1 or newer.)</p>
+<p>A downstream compatibility patch for building against the deprecated, end-of-life OpenSSL 1.1.1 is kept under <code>patches/openssl-1.1.1/</code> for operators who cannot yet move off 1.1.1, but it is unsupported and outside the tested configuration.</p>
+<p>If your system already ships OpenSSL 3.0 or newer, you do not have to read the rest of this chapter. If it ships an older version, install a supported OpenSSL (3.0+) under a non-default prefix and build coturn against it, as below.</p>
+<p>The reason not to simply replace the system's OpenSSL is that some systems are "bound" to their "native" OpenSSL installation, and their behavior may become unpredictable if it is swapped out. So preserve the system OpenSSL and build (and run) the TURN server against a separate, supported OpenSSL:</p>
+<p>So you want to preserve your system's OpenSSL but you want to compile and to run the TURN server with newer OpenSSL version. There are different ways to do that. We are suggesting the following:</p>
+<pre><code>1) Download the OpenSSL version from openssl.org.
+2) Let&#39;s assume that we want to install the &quot;custom&quot; OpenSSL into /opt.
+Configure and build OpenSSL as:
+    $ ./config --prefix=/opt
+    $ make
+    $ make install
+Those commands will install OpenSSL into /opt, with static libraries (no
+dynamic libraries).
+3) Build the TURN server:
+    $ ./configure --prefix=/opt
+    $ make
+Those commands will build the TURN server binaries, statically linked
+against the newer OpenSSL.
+4) Then you can run the TURN server without setting the dynamic
+libraries paths - because it has been linked statically against the newer
+OpenSSL libraries.</code></pre>
+<p>One potential problem is that libevent2 is using the OpenSSL, too. So, ideally, to be 100% safe of all potential discrepancies in the runtime, we'd suggesting rebuilding libevent2 with the newer OpenSSL, too.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/OpenSSL.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

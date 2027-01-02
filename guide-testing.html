@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testing guide — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>Testing guide</h1>
+<p>First of all, you can use the test vectors from RFC 5769 to double-check that the STUN/TURN message encoding algorithms work properly. Run the utility:</p>
+<p>$ cd examples $ ./scripts/rfc5769.sh</p>
+<p>It will perform several protocol checks and print the results on the output. If anything has compiled wrongly (TURN Server, or OpenSSL libraries) then you will see some errors.</p>
+<p>Now, you can perform the TURN functionality test (bare minimum TURN example).</p>
+<p>If everything compiled properly, then the following programs must run together successfully, simulating TURN network routing in local loopback networking environment:</p>
+<p>Open two shell screens or consoles:</p>
+<p>In shell number 1, run TURN server application: $ cd examples $ ./scripts/basic/relay.sh</p>
+<p>In shell number 2, run test client application:</p>
+<p>$ cd examples $ ./scripts/basic/udp_c2c_client.sh</p>
+<p>If the client application produces output and in approximately 22 seconds prints the jitter, loss and round-trip-delay statistics, then everything is fine.</p>
+<p>There is another more complex test:</p>
+<p>In shell number 1, run TURN server application: $ cd examples $ ./scripts/basic/relay.sh</p>
+<p>In shell number 2, run "peer" application: $ cd examples $ ./scripts/peer.sh</p>
+<p>In shell number 3, run test client application:</p>
+<p>$ cd examples $ ./scripts/basic/udp_client.sh (or ./scripts/basic/tcp_client.sh)</p>
+<p>There is a similar set of examples/scripts/longtermsecure/* scripts for TURN environment with long-term authentication mechanism. This set of scripts is more complex, and checking the scripts options is useful for understanding how the TURN Server works:</p>
+<p>In shell number 1, run secure TURN server application: $ cd examples $ ./scripts/longtermsecure/secure_relay.sh</p>
+<p>In shell number 2, run "peer" application: $ cd examples $ ./scripts/peer.sh</p>
+<p>In shell number 3, run secure test client application:</p>
+<p>$ cd examples $ ./scripts/longtermsecure/secure_udp_client.sh</p>
+<p>(or ./scripts/longtermsecure/secure_tcp_client.sh) (or ./scripts/longtermsecure/secure_tls_client.sh) (or ./scripts/longtermsecure/secure_dtls_client.sh) (or ./scripts/longtermsecure/secure_sctp_client.sh) (or ./scripts/longtermsecure/secure_udp_c2c.sh for "peerless" client-to-client communications)</p>
+<p>The provided scripts are set for the local loopback communications, as an example and as a test environment. Real networking IPs must be used in real work environments.</p>
+<p>Try wireshark to check the communications between client, turnserver and the peer.</p>
+<p>Check the README.* files and the comments in the scripts relay.sh and secure_relay.sh as a guidance how to run the TURN server.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/Testing.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

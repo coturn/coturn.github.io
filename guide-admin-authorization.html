@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administrator permissions — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>Administrator permissions</h1>
+<details><summary>On this page</summary><ul><li><a href="#permissions">Permissions</a></li><li><a href="#account-realm-and-selected-realm">Account realm and selected realm</a></li><li><a href="#session-cancellation">Session cancellation</a></li><li><a href="#configuration-changes">Configuration changes</a></li><li><a href="#regression-tests">Regression tests</a></li></ul></details>
+<p>A realm administrator can manage users, shared secrets and active sessions within the assigned realm. Superusers control how the server assigns realms, distributes resources and restricts peer access.</p>
+<h2 id="permissions">Permissions</h2>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Superuser</th>
+<th>Realm administrator</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>View sessions</td>
+<td>All realms</td>
+<td>Own realm</td>
+</tr>
+<tr>
+<td>Cancel sessions</td>
+<td>All realms</td>
+<td>Own active allocations</td>
+</tr>
+<tr>
+<td>Manage TURN users and shared secrets</td>
+<td>All realms</td>
+<td>Own realm</td>
+</tr>
+<tr>
+<td>View ORIGIN mappings</td>
+<td>All realms</td>
+<td>Own realm</td>
+</tr>
+<tr>
+<td>Add, reassign or delete ORIGIN mappings</td>
+<td>Allowed</td>
+<td>Forbidden</td>
+</tr>
+<tr>
+<td>Change quotas or bandwidth limits</td>
+<td>Allowed</td>
+<td>Forbidden</td>
+</tr>
+<tr>
+<td>Add or delete peer allow or deny rules</td>
+<td>Allowed</td>
+<td>Forbidden</td>
+</tr>
+<tr>
+<td>Change global configuration or manage OAuth keys</td>
+<td>Allowed</td>
+<td>Forbidden</td>
+</tr>
+</tbody>
+</table>
+<h2 id="account-realm-and-selected-realm">Account realm and selected realm</h2>
+<p>After successful login, the HTTPS connection holds two distinct values.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Source</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>as_realm</code></td>
+<td>Authenticated <code>admin_user</code> record</td>
+<td>A nonempty value restricts the account to that realm. An empty value identifies a superuser.</td>
+</tr>
+<tr>
+<td><code>as_eff_realm</code></td>
+<td>Superuser's realm selection</td>
+<td>Filters the view and selects the target for applicable configuration changes.</td>
+</tr>
+</tbody>
+</table>
+<p><code>is_superuser()</code> requires a successful login. A missing session grants no privileges. For a restricted account, <code>current_eff_realm()</code> returns the account realm directly. <code>set_current_eff_realm_from_request()</code> returns immediately for that account, preventing both reassignment and a copy between overlapping buffers.</p>
+<h2 id="session-cancellation">Session cancellation</h2>
+<p>The session list on the admin thread is an asynchronous snapshot. The relay that owns the session checks its live state immediately before shutdown.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode mermaid"><code class="sourceCode mermaid"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">flowchart</span> <span class="cn">TD</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">A</span>[<span class="vs">Authenticated HTTPS request</span>] <span class="pp">--&gt;</span> <span class="dt">B</span>{<span class="vs">Valid session ID?</span>}</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">B</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">C</span>[<span class="vs">HTTP 400</span>]</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">B</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">D</span>[<span class="vs">Copy ID, scope and account realm into relay message</span>]</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">D</span> <span class="pp">--&gt;</span> <span class="dt">E</span>{<span class="vs">Queued?</span>}</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">E</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">F</span>[<span class="vs">HTTP 503</span>]</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">E</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">G</span>[<span class="vs">Relay looks up live session</span>]</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">G</span> <span class="pp">--&gt;</span> <span class="dt">H</span>{<span class="vs">Session found?</span>}</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">H</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">I</span>[<span class="vs">No action</span>]</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">H</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">J</span>{<span class="vs">Scope?</span>}</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="dt">J</span> <span class="pp">--&gt;</span><span class="vs">|Global|</span> <span class="dt">K</span>[<span class="vs">Start normal shutdown</span>]</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="dt">J</span> <span class="pp">--&gt;</span><span class="vs">|Invalid or missing|</span> <span class="dt">I</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="dt">J</span> <span class="pp">--&gt;</span><span class="vs">|Realm|</span> <span class="dt">L</span>{<span class="vs">Active allocation and both realms match?</span>}</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">L</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">K</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="dt">L</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">I</span></span></code></pre></div>
+<p>The HTTPS handler accepts a nonzero decimal session ID that fits the ID type and whose relay number fits the relay ID type. It copies the authenticated scope and realm into <code>RMT_CANCEL_SESSION</code> by value. A subsequent change to the admin connection cannot change a queued request. The Telnet CLI explicitly uses global scope.</p>
+<p>For realm scope, <code>can_cancel_session()</code> requires all of the following.</p>
+<ul>
+<li>The administrator's realm is nonempty.</li>
+<li>The allocation is valid, the session is not closing and the quota charge is active.</li>
+<li>The administrator's realm exactly matches both the realm recorded when quota was charged (<code>quota.realm</code>) and the current session realm (<code>realm_options.name</code>).</li>
+</ul>
+<p>For example, if an administrator for <code>alpha</code> submits a session ID owned by <code>beta</code>, the relay leaves the session and its quota charge intact. A mismatch between the two recorded realms also blocks realm-scoped cancellation.</p>
+<p>A successful HTTP response means the request was queued. The page continues to show the latest session snapshot until the relay reports a change. Authorized cancellation uses the existing shutdown path, including the <a href="guide-mobility-rfc8016.html">two-stage close for mobile sessions</a>.</p>
+<h2 id="configuration-changes">Configuration changes</h2>
+<p>The HTTPS dispatcher checks authorization before changing in-memory settings or calling a database driver. The same restrictions apply to direct requests and submissions from the web interface.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode mermaid"><code class="sourceCode mermaid"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">flowchart</span> <span class="cn">TD</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">A</span>[<span class="vs">HTTPS request</span>] <span class="pp">--&gt;</span> <span class="dt">B</span>{<span class="vs">Authenticated?</span>}</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">B</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">C</span>[<span class="vs">Show login page</span>]</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">B</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">D</span>{<span class="vs">Operation?</span>}</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">D</span> <span class="pp">--&gt;</span><span class="vs">|View ORIGIN mappings|</span> <span class="dt">E</span>[<span class="vs">Filter by effective realm</span>]</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">D</span> <span class="pp">--&gt;</span><span class="vs">|Add or delete ORIGIN|</span> <span class="dt">F</span>{<span class="vs">Superuser?</span>}</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">D</span> <span class="pp">--&gt;</span><span class="vs">|Update limits or peer rules|</span> <span class="dt">F</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">D</span> <span class="pp">--&gt;</span><span class="vs">|Toggle configuration|</span> <span class="dt">F</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">F</span> <span class="pp">--&gt;</span><span class="vs">|No|</span> <span class="dt">G</span>[<span class="vs">HTTP 403 without changes</span>]</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">F</span> <span class="pp">--&gt;</span><span class="vs">|Yes|</span> <span class="dt">H</span>[<span class="vs">Run the operation&#39;s validation and update logic</span>]</span></code></pre></div>
+<ul>
+<li><strong>ORIGIN mappings</strong> select the realm for an origin across the server. Restricting both creation and deletion prevents reassignment regardless of how a database driver handles duplicate origins.</li>
+<li><strong>Resource limits</strong> include <code>total-quota</code>, <code>user-quota</code> and <code>max-bps</code>. Even a limit applied to one realm controls its share of server resources.</li>
+<li><strong>Peer IP rules</strong> can change which destinations clients may reach. An explicit allow can override a configured deny, and removing a deny can also broaden access. Only superusers can edit either list. The existing rule precedence and built-in address checks remain unchanged.</li>
+</ul>
+<p>When upgrading, review stored mappings, limits and peer rules against the intended configuration. The authorization checks govern future writes and leave existing records intact.</p>
+<h2 id="regression-tests">Regression tests</h2>
+<p>From the repository root with a test-enabled CMake build, run</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--test-dir</span> build <span class="at">-R</span> <span class="st">&#39;^(test_admin_realm|test_turn_server_send)$&#39;</span> <span class="at">--output-on-failure</span></span></code></pre></div>
+<p><a href="https://github.com/coturn/coturn/blob/master/tests/test_admin_realm.c">HTTPS dispatcher tests</a> exercise both account types with database callbacks and a simulated relay sender. <a href="https://github.com/coturn/coturn/blob/master/tests/test_turn_server_send.c">TURN server tests</a> check live ownership, preservation of rejected targets and removal of authorized targets.</p>
+<p>See also <a href="guide-management.html">Management interfaces</a>.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/admin-authorization.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQLite — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>SQLite</h1>
+<p>The site <a href="http://www.sqlite.org">http://www.sqlite.org</a> site has excellent extensive documentation.</p>
+<p>The default SQLite database location for the TURN Server is /usr/local/var/db/turndb or /var/db/turndb (depending on the platform).</p>
+<p>The database schema for the TURN server is very minimalistic and is located in project's turndb/schema.sql file, or in the system's PREFIX/share/turnserver/schema.sql file after the turnserver installation:</p>
+<p>If you would like to created a new fresh SQLite TURN database:</p>
+<p>$ <code>sqlite3 &lt;your-db-file-name&gt; &lt; turndb/schema.sql</code></p>
+<p>The schema description:</p>
+<pre><code># Table for long-term credentials mechanism authorization:
+#
+CREATE TABLE turnusers_lt (
+    realm varchar(127) default &#39;&#39;,
+    name varchar(512),
+    hmackey char(128),
+    PRIMARY KEY (realm,name)
+);</code></pre>
+<p>The field hmackey contains HEX string representation of the key. We do not store the user open passwords for long-term credentials, for security reasons. Storing only the HMAC key has its own implications - if you change the realm, you will have to update the HMAC keys of all users, because the realm is used for the HMAC key generation.</p>
+<p>The key must be up to 32 characters (HEX representation of 16 bytes) for SHA1:</p>
+<pre><code># Table holding shared secrets for secret-based authorization
+# (REST API). Shared secret can be stored either in unsecure open
+# plain form, or in encrypted form (see turnadmin docs).
+# It can only be used together with the long-term
+# mechanism:
+#
+CREATE TABLE turn_secret (
+    realm varchar(127) default &#39;&#39;,
+    value varchar(127),
+    primary key (realm,value)
+);
+
+# Table holding &quot;white&quot; allowed peer IP ranges.
+#
+CREATE TABLE allowed_peer_ip (
+    realm varchar(127) default &#39;&#39;,
+    ip_range varchar(256),
+    primary key (realm,ip_range)
+);
+
+# Table holding &quot;black&quot; denied peer IP ranges.
+#
+CREATE TABLE denied_peer_ip (
+    realm varchar(127) default &#39;&#39;,
+    ip_range varchar(256),
+    primary key (realm,ip_range)
+);
+
+# Table to match origin to realm.
+# Multiple origins may have the same realm.
+# If no realm is found or the origin is absent
+# then the default realm is used.
+#
+CREATE TABLE turn_origin_to_realm (
+    origin varchar(127),
+    realm varchar(127),
+    primary key (origin,realm)
+);
+
+# Realm options.
+# Valid options are &#39;max-bps&#39;,
+# &#39;total-quota&#39; and &#39;user-quota&#39;.
+# Values for them are integers (in text form).
+#
+CREATE TABLE turn_realm_option (
+    realm varchar(127) default &#39;&#39;,
+    opt varchar(32),
+    value varchar(128),
+    primary key (realm,opt)
+);
+
+# oAuth key storage table.
+#
+CREATE TABLE oauth_key (
+    kid varchar(128),
+    ikm_key varchar(256),
+    timestamp bigint default 0,
+    lifetime integer default 0,
+    as_rs_alg varchar(64) default &#39;&#39;,
+    realm varchar(127) default &#39;&#39;,
+    primary key (kid)
+); </code></pre>
+<p>The oauth_key table fields meanings are:</p>
+<pre><code>kid: the kid of the key;
+
+ikm_key - base64-encoded key (&quot;input keying material&quot;);
+
+timestamp - (optional) the timestamp (in seconds) when the key
+    lifetime starts;
+
+lifetime - (optional) the key lifetime in seconds; the default value
+    is 0 - unlimited lifetime.
+
+as_rs_alg - oAuth token encryption algorithm; the valid values are
+    &quot;A256GCM&quot;, &quot;A128GCM&quot; (see
+    http://tools.ietf.org/html/draft-ietf-jose-json-web-algorithms-40#section-5.1).
+    The default value is &quot;A256GCM&quot;;
+
+realm - (optional) can be used to set the user realm (if the field is not empty).</code></pre>
+<pre><code># Https access admin users.
+# Leave this table empty if you do not want
+# remote https access to the admin functions.
+# Web user password can be stored either in unsecure open
+# plain form, or in encrypted form (see turnadmin docs).
+#
+CREATE TABLE admin_user (
+    name varchar(32),
+    realm varchar(127),
+    password varchar(127),
+    primary key (name)
+);</code></pre>
+<p>You can use turnadmin program to manage the database - you can either use turnadmin to add/modify/delete users, or you can use turnadmin to produce the hmac keys and modify the database with your favorite tools.</p>
+<p>When starting the turnserver, the --db parameter will be, for example:</p>
+<p><code>turnserver ... --db="/var/db/turndb"</code></p>
+<p>You will have to use the program turnadmin to fill the database, or you can do that manually with psql.</p>
+<p>Fill in users, for example:</p>
+<p>Shared secret for the TURN REST API (realm north.gov):</p>
+<p>$ <code>bin/turnadmin -s logen -r north.gov -b "/var/db/turndb"</code></p>
+<p>Long-term credentials mechanism:</p>
+<p>$ <code>bin/turnadmin -a -b "/var/db/turndb" -u gorst -r north.gov -p hero</code><br />
+$ <code>bin/turnadmin -a -b "/var/db/turndb" -u ninefingers -r north.gov -p youhavetoberealistic</code></p>
+<p>Admin users:</p>
+<p>$ <code>bin/turnadmin -A -b "/var/db/turndb" -u gorst -p hero</code><br />
+$ <code>bin/turnadmin -A -b "/var/db/turndb" -u ninefingers -p youhavetoberealistic -r north.gov</code></p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/SQLite.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

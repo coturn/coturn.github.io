@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redis — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a aria-current="page" href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide">
+<section><a href="docs.html">← All documentation</a>
+<h1>Redis</h1>
+<p>The Redis setup is well documented on their site <a href="http://redis.io">http://redis.io</a>. The TURN Server Redis database schema description can be found in schema.userdb.redis and schema.stats.redis files. Those files are located either in the turndb subdirectory of the main source code directory, or in /usr/local/share/turnserver/ after the installation, or somewhere in /usr/share/ directory, depending on the OS and on the installation package.</p>
+<p>If the TURN server was compiled with Hiredis support (Hiredis is the C client library for Redis), then we can use the TURN server database parameter --redis-userdb. The value of this parameter is a connection string for the Redis database. As "native" Redis does not have such a feature as "connection string", the TURN server parses the connection string and converts it into Redis database access parameter. The format of the Redis connection string is:</p>
+<p>"ip=<ip-addr> dbname=<database-number> password=<database-password> port=<port> connect_timeout=<seconds>"</p>
+<p>(all parameters are optional)</p>
+<p>So, an example of the Redis database parameter in the TURN server command line would be:</p>
+<p>--redis-userdb="ip=127.0.0.1 dbname=2 password=turn connect_timeout=30"</p>
+<p>Or in the turnserver.conf file:</p>
+<p>redis-userdb="ip=127.0.0.1 dbname=2 password=turn connect_timeout=30"</p>
+<h2 id="tls--ssl-connections-to-redis">TLS / SSL connections to Redis</h2>
+<p>By default the TURN server talks to Redis over plaintext TCP. If your Redis server is configured to accept TLS connections (Redis <code>tls-port</code>, see <a href="https://redis.io/docs/management/security/encryption/">https://redis.io/docs/management/security/encryption/</a>), the connection string can request a TLS transport. This requires the TURN server to have been built against the <code>hiredis_ssl</code> library (the TLS companion to Hiredis); if it was not, <code>tls=true</code> is rejected with an explicit error at connection time.</p>
+<p>The TLS-related connection-string keys are:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Aliases</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tls=true</code></td>
+<td><code>ssl</code></td>
+<td>Enable TLS for this connection (<code>true/1/on/yes</code>).</td>
+</tr>
+<tr>
+<td><code>ca=&lt;file&gt;</code></td>
+<td><code>cacert</code>, <code>tls-ca</code></td>
+<td>CA certificate/bundle used to verify the server.</td>
+</tr>
+<tr>
+<td><code>capath=&lt;dir&gt;</code></td>
+<td><code>tls-capath</code></td>
+<td>Directory of CA certificates (OpenSSL hashed layout).</td>
+</tr>
+<tr>
+<td><code>cert=&lt;file&gt;</code></td>
+<td><code>tls-cert</code></td>
+<td>Client certificate file (mutual TLS).</td>
+</tr>
+<tr>
+<td><code>clientkey=&lt;file&gt;</code></td>
+<td><code>tls-key</code></td>
+<td>Client private key file (mutual TLS).</td>
+</tr>
+<tr>
+<td><code>sni=&lt;name&gt;</code></td>
+<td><code>servername</code>, <code>tls-sni</code></td>
+<td>Server name for SNI and certificate verification (defaults to the host).</td>
+</tr>
+<tr>
+<td><code>verify=peer</code></td>
+<td><code>tls-verify</code></td>
+<td>Server-certificate verification mode: <code>peer</code> (default) or <code>none</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Notes:</p>
+<ul>
+<li>Server-certificate verification is <strong>on by default</strong>. Provide a <code>ca=</code> (or <code>capath=</code>) so the server certificate can be validated. Use <code>verify=none</code> only for testing — it disables verification entirely.</li>
+<li>When connecting by IP address, set <code>sni=</code> to the name present in the server certificate so hostname verification succeeds.</li>
+<li>Client certificate (<code>cert=</code>) and key (<code>clientkey=</code>) must be supplied together for mutual TLS, or both omitted.</li>
+<li>Set <code>connect_timeout=&lt;seconds&gt;</code> when using TLS so a misconfigured plaintext endpoint cannot block the TLS handshake indefinitely.</li>
+<li>As with all connection-string keys, values may not contain spaces; keep certificate paths space-free.</li>
+</ul>
+<p>Example (verify the server with a CA bundle):</p>
+<p>--redis-userdb="host=redis.example.com port=6390 dbname=2 password=turn tls=true ca=/etc/coturn/redis-ca.crt connect_timeout=10"</p>
+<p>Example with mutual TLS:</p>
+<p>--redis-statsdb="host=redis.example.com port=6390 password=turn tls=true ca=/etc/coturn/redis-ca.crt cert=/etc/coturn/client.crt clientkey=/etc/coturn/client.key connect_timeout=10"</p>
+<p>The same <code>tls=*</code> keys apply to both <code>--redis-userdb</code> and <code>--redis-statsdb</code>.</p>
+<p>Redis can be also used for the TURN allocation status check and for status and traffic notifications.</p>
+<p>See the explanation in the turndb/schema.stats.redis file, and an example in turndb/testredisdbsetup.sh file. One special thing about TURN Redis security setup is that you can store open passwords for long-term credentials in Redis. You cannot set open passwords for long-term credentials in SQLite or MySQL or PostgreSQL - with those DBs, you have to use the keys only. With Redis, you have a choice - keys or open passwords.</p>
+<p>You also have to take care about Redis connection parameters, the timeout and the keepalive. The following settings must be in your Redis config file (/etc/redis.conf or /usr/local/etc/redis.conf):</p>
+<p>.......... timeout 0 .......... tcp-keepalive 60 ..........</p>
+<p>Redis TURN admin commands:</p>
+<p>Shared secret for the TURN REST API (realm north.gov):</p>
+<p>$ bin/turnadmin -s logen -r north.gov -N "host=localhost dbname=2 user=turn password=turn"</p>
+<p>Long-term credentials mechanism:</p>
+<p>$ bin/turnadmin -a -N "host=localhost dbname=2 user=turn password=turn" -u gorst -r north.gov -p hero $ bin/turnadmin -a -N "host=localhost dbname=2 user=turn password=turn" -u ninefingers -r north.gov -p youhavetoberealistic</p>
+<p>Admin users:</p>
+<p>$ bin/turnadmin -A -N "host=localhost dbname=2 user=turn password=turn" -u gorst -p hero $ bin/turnadmin -A -N "host=localhost dbname=2 user=turn password=turn" -u ninefingers -p youhavetoberealistic -r north.gov</p>
+<p>See the file testredisdbsetup.sh for the data structure examples.</p>
+
+<p class="source"><a href="https://github.com/coturn/coturn/blob/master/docs/Redis.md">View source on GitHub ↗</a></p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

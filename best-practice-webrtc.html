@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebRTC: most common setup — Best practices — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a href="use-cases.html">Use cases</a><a aria-current="page" href="best-practices.html">Best practices</a><a href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main class="guide"><section><a href="best-practices.html">← Best practices</a><small>Best practice 02</small><h1>WebRTC: most common setup</h1>
+<p>For browser and mobile WebRTC, configure coturn as an authenticated relay fallback alongside STUN. ICE attempts direct connectivity first and uses TURN when NATs or firewalls prevent a direct path.</p>
+<h2>Use expiring credentials</h2>
+<p>Enable the TURN REST shared-secret mechanism. Keep the secret on your application server and issue short-lived usernames and credentials to authenticated clients. Never embed the shared secret in browser or mobile application code.</p>
+<pre><code>realm=turn.example.com
+use-auth-secret
+static-auth-secret=REPLACE_WITH_A_LONG_RANDOM_SECRET
+fingerprint</code></pre>
+<p>Generate credentials on the backend using coturn’s time-limited username format, then pass those temporary credentials to the WebRTC client.</p>
+<h2>Provide UDP and TLS transports</h2>
+<p>Allow UDP on the TURN listener and the configured relay port range for the best media performance. Also provide TURN over TLS on TCP port 443 when possible to help clients on networks that block UDP. A TLS listener on port 443 may conflict with an existing HTTPS service, so plan the public endpoint and certificate accordingly.</p>
+<pre><code>listening-port=3478
+tls-listening-port=443
+cert=/path/to/fullchain.pem
+pkey=/path/to/private-key.pem
+min-port=49152
+max-port=65535
+dtls=false
+no-even-port
+no-tcp-relay</code></pre>
+<p>Open the selected relay range in the firewall and map the server’s public address with <code>external-ip</code> if it is behind NAT. Preserve relay port mappings.</p>
+<p><a href="configuration.html#opt--dtls"><code>dtls=false</code></a> disables the TURN server’s DTLS listener. WebRTC peers still use DTLS-SRTP for media encryption. <a href="configuration.html#opt--no-tcp-relay"><code>no-tcp-relay</code></a> keeps the relay-to-peer transport on UDP. Clients can still reach coturn over TLS on TCP port 443.</p>
+<p><a href="configuration.html#opt--no-even-port"><code>no-even-port</code></a> rejects EVEN-PORT requests with error 508. Use it when clients multiplex RTP and RTCP on one port. Coturn can still assign even-numbered ports.</p>
+<h2>Restrict relay destinations</h2>
+<p>For a public WebRTC service, block multicast peers and prevent clients from using the relay to reach private or link-local addresses. Add these lines to <code>turnserver.conf</code>.</p>
+<pre><code>no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff</code></pre>
+<p>Add any other internal ranges reachable from your relay using one <a href="configuration.html#opt--denied-peer-ip"><code>denied-peer-ip</code></a> line per range. Coturn accepts inclusive start and end addresses. CIDR notation causes startup to fail. If calls depend on an internal media server, allow only its specific address with <a href="configuration.html#opt--allowed-peer-ip"><code>allowed-peer-ip</code></a>.</p>
+<h2>Monitor coturn with Prometheus</h2>
+<p>If Prometheus runs on the same host as coturn, add these settings to <code>turnserver.conf</code>. Binding to loopback keeps metrics off the public TURN interface. Leave username labels disabled to avoid exposing usernames and creating a time series for every user.</p>
+<pre><code>prometheus
+prometheus-address=127.0.0.1
+prometheus-port=9641
+prometheus-path=/metrics
+prometheus-username-labels=false</code></pre>
+<p>Add this job to <code>scrape_configs</code> in <code>prometheus.yml</code>. If that section already exists, append the job under the existing key.</p>
+<pre><code>scrape_configs:
+  - job_name: coturn
+    scrape_interval: 15s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["127.0.0.1:9641"]</code></pre>
+<p>Restart coturn and reload Prometheus. Check that <code>up{job="coturn"}</code> returns <code>1</code>. During a relayed call, use <code>sum(turn_total_allocations{job="coturn"})</code> to see live allocations. See the <a href="guide-prometheus.html">Prometheus metrics reference</a> for traffic, authentication failures and dropped packets.</p>
+<h3>Scraping from another host</h3>
+<p>Bind <code>prometheus-address</code> to a private interface and restrict TCP port 9641 to the monitoring host. Enable <a href="configuration.html#opt--prometheus-tls"><code>prometheus-tls</code></a> in coturn and set <code>scheme: https</code> in the scrape job. Replace the loopback target with a hostname covered by the certificate. Coturn uses the TURN certificate and key unless you supply <code>prometheus-cert</code> and <code>prometheus-key</code>.</p>
+<h2>Verify relay fallback</h2>
+<p>Test calls from different networks, including one where direct peer connectivity is blocked. Temporarily set <code>iceTransportPolicy: "relay"</code> to confirm relayed media works, then restore the normal policy so direct paths remain available when possible. Monitor bandwidth, allocations, and authentication failures.</p>
+<p>For the full option reference, see <a href="configuration.html">Configuration</a>. For credential generation details, see <a href="guide-build.html">the project documentation</a> and the <a href="https://github.com/coturn/coturn/wiki">project wiki</a>.</p>
+</section></main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>

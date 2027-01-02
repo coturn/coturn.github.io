@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use cases — coturn</title>
+<link rel="stylesheet" href="style.css">
+<body id="top">
+<header><nav><a class="brand" href="index.html"><span>⇄</span> coturn</a>
+<a aria-current="page" href="use-cases.html">Use cases</a><a href="best-practices.html">Best practices</a><a href="docs.html">Docs</a><a href="configuration.html">Configuration</a>
+<a class="git" href="https://github.com/coturn/coturn">GitHub ↗</a></nav></header>
+<main>
+<section id="uses"><small>Use cases</small><h1>Where coturn fits</h1>
+<div class="grid">
+<div><b>01 /</b><h3>Video &amp; voice calls</h3>Give callers on different home or office networks a fallback when ICE can’t establish a direct media path.</div>
+<div><b>02 /</b><h3>STUN-only server</h3>Run coturn with <a href="configuration.html#opt--stun-only"><code>stun-only</code></a> to let clients discover the public IP address and port their NAT assigns them. This mode disables TURN relaying.</div>
+<div><b>03 /</b><h3>Peer-to-peer data</h3>Keep WebRTC data channels working for file transfers, shared whiteboards and multiplayer sessions behind NAT.</div>
+<div><b>04 /</b><h3>TURN over TLS</h3>Use a <code>turns:</code> URL and a trusted server certificate to encrypt traffic between the client and coturn. The default TLS listener port is 5349.</div>
+<div><b>05 /</b><h3>Restricted networks</h3>When outbound UDP is blocked, clients can use TURN over TCP. If the network permits only TLS on TCP port 443, offer TURN over TLS on that port. Proxies that require HTTPS may still block TURN.</div>
+<div><b>06 /</b><h3>Peer IP privacy</h3>Set <code>iceTransportPolicy</code> to <code>"relay"</code> on both WebRTC clients so each peer sees only the other’s relay address. The TURN server still sees each connected client’s IP address.</div>
+<div><b>07 /</b><h3>External to internal networks</h3>Let remote callers reach an internal media server without giving it a public IP address. Place coturn where it can accept external connections and reach the media server. Require authentication and restrict relay destinations to the intended servers.</div>
+</div></section>
+</main>
+<footer><a href="#top">↑ Back to top</a> · <a href="https://github.com/coturn/coturn">coturn on GitHub ↗</a></footer>
+</body>
+</html>
